@@ -1,0 +1,242 @@
+# EAS Build Configuration
+# This file tells EAS which files to exclude from the build bundle
+
+# Node modules (EAS will reinstall these)
+node_modules/
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+package-lock.json  # Optional: keep if you want exact versions
+yarn.lock
+
+# Local development files
+.expo/
+.expo-shared/
+.expo-instant/
+web-build/
+dist/
+.DS_Store
+*.log
+*.pid
+*.seed
+*.pid.lock
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.orig
+
+# OS files
+Thumbs.db
+desktop.ini
+
+# Git files
+.git/
+.gitignore
+.gitattributes
+.gitmodules
+
+# GitHub Actions
+.github/
+
+# EAS specific
+.eas/
+build/
+.build/
+
+# Android native files (keep these out, EAS will generate)
+android/
+android-local.properties
+android/.gradle/
+android/app/build/
+android/build/
+android/*.keystore
+android/*.jks
+android/*.pem
+
+# iOS native files (keep these out, EAS will generate)
+ios/
+ios/Pods/
+ios/Podfile.lock
+ios/build/
+ios/*.xcworkspace/xcuserdata/
+ios/*.xcodeproj/xcuserdata/
+ios/*.xcworkspace/xcshareddata/
+ios/*.xcodeproj/project.xcworkspace/xcuserdata/
+
+# Large model files (you want to keep these in! See exceptions below)
+# ONNX model files are large and should be bundled with assets
+# Don't exclude assets/model/*.onnx unless you want to download separately
+# assets/model/model.onnx
+
+# Backup files
+*.bak
+*.backup
+*.orig
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment variables (sensitive data)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Coverage directory used by tools like istanbul
+coverage/
+*.lcov
+
+# Dependency directories
+jspm_packages/
+
+# Optional npm cache directory
+.npm
+
+# Optional eslint cache
+.eslintcache
+
+# Optional REPL history
+.node_repl_history
+
+# Output of 'npm pack'
+*.tgz
+
+# Yarn Integrity file
+.yarn-integrity
+
+# dotenv environment variables file
+.env
+
+# parcel-bundler cache
+.cache
+
+# Next.js build output
+.next
+
+# Nuxt.js build / generate output
+.nuxt
+dist
+
+# Gatsby files
+.cache/
+public
+
+# Storybook build outputs
+.out
+.storybook-out
+
+# Remix
+.build/
+
+# testing
+/coverage
+
+# react-devtools
+react-devtools*
+
+# TypeScript cache
+*.tsbuildinfo
+
+# Optional eslint cache
+.eslintcache
+
+# Optional stylelint cache
+.stylelintcache
+
+# Microbundle cache
+.rpt2_cache/
+.rts2_cache_cjs/
+.rts2_cache_es/
+.rts2_cache_umd/
+
+# Optional REPL history
+.node_repl_history
+
+# Output of 'npm pack'
+*.tgz
+
+# Yarn Integrity file
+.yarn-integrity
+
+# dotenv environment variable files
+.env
+.env.test
+.env.production
+.env.local
+
+# parcel-bundler cache
+.cache
+.parcel-cache
+
+# Next.js build output
+.next
+out
+
+# Nuxt.js build / generate output
+.nuxt
+dist
+
+# Gatsby files
+.cache/
+public
+
+# Storybook build outputs
+.out
+.storybook-out
+
+# Remix
+.build/
+
+# Optionally, exclude large model files from being re-uploaded
+# Uncomment these if you download models after build instead of bundling
+# assets/model/*.onnx
+# assets/model/*.bin
+# assets/model/*.h5
+# assets/model/*.pth
+# assets/model/*.pt
+
+# Exclude Python virtual environment (if you have local training code)
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+python/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Jupyter Notebook files (if you have training notebooks)
+.ipynb_checkpoints
+*.ipynb
+
+# Training checkpoints (these are large and not needed for mobile)
+checkpoints/
+twin-recognition/checkpoints/
+twin-recognition/data/
+twin-recognition/venv/
+twin-recognition/__pycache__/
+
+# Python training code (not needed for mobile)
+twin-recognition/*.py
+!twin-recognition/export_onnx.py  # Keep if you need export script
+*.pyc
+
+# EAS Build will automatically upload assets in your assetBundlePatterns
+# Make sure your model.onnx is in assets/model/ and keep it in git

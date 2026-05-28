@@ -1,0 +1,248 @@
+/**
+ * On-device TensorFlow Lite inference — Twin Recognition.
+ * Uses react-native-fast-tflite for high performance on Android/iOS.
+ *
+ * Debug logs are printed with [TwinModel] tag.
+ * Use `adb logcat -s TwinModel` on Android to see detailed logs.
+ */
+
+import { Platform } from "react-native";
+import { Asset } from "expo-asset";
+import { loadTensorflowModel } from "react-native-fast-tflite";
+
+// ── Constants ─────────────────────────────────────────────────────────────
+const IMG_SIZE = 224;
+const MEAN = [0.485, 0.456, 0.406];
+const STD = [0.229, 0.224, 0.225];
+const TAG = "[TwinModel]";
+
+// ── Runtime state ──────────────────────────────────────────────────────────
+let TH_SAME = 0.45;   // updated for L2 normalized distances
+let TH_TWIN = 0.75;   // updated for L2 normalized distances
+let model: any = null;
+let modelReady = false;
+let loadError: string | null = null;
+
+// ── Helper: Load thresholds ───────────────────────────────────────────────
+async function loadThresholds(): Promise<void> {
+  try {
+    const thresh = require("../assets/model/thresholds.json");
+    TH_SAME = thresh.threshold_same ?? TH_SAME;
+    TH_TWIN = thresh.threshold_twin ?? TH_TWIN;
+    console.log(TAG, `📊 thresholds loaded: same=${TH_SAME}, twin=${TH_TWIN}`);
+  } catch (e: any) {
+    console.warn(TAG, "⚠️ thresholds.json missing, using defaults");
+  }
+}
+
+// ── L2 Normalization (safe, avoids NaN) ───────────────────────────────────────
+function l2Normalize(embedding: Float32Array): Float32Array {
+  let sum = 0;
+  for (let i = 0; i < embedding.length; i++) {
+    sum += embedding[i] * embedding[i];
+  }
+  const norm = Math.sqrt(sum);
+  if (norm < 1e-8) {
+    console.warn(TAG, "⚠️ Embedding norm is near zero – returning zero vector");
+    return new Float32Array(embedding.length); // all zeros
+  }
+  const normalized = new Float32Array(embedding.length);
+  for (let i = 0; i < embedding.length; i++) {
+    normalized[i] = embedding[i] / norm;
+  }
+  return normalized;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Model loading – use expo-asset to get the local file URI (no OOM)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function loadModel(): Promise<boolean> {
+  if (modelReady) {
+    console.log(TAG, "✅ Model already loaded");
+    return true;
+  }
+
+  if (Platform.OS === "web") {
+    loadError = "TensorFlow Lite is not supported on web.";
+    console.error(TAG, loadError);
+    return false;
+  }
+
+  console.log(TAG, "🚀 Starting model loading...");
+  await loadThresholds();
+
+  try {
+    // 1. Get the asset reference
+    const modelAsset = Asset.fromModule(
+      require("../assets/model/model.tflite")
+    );
+
+    // 2. Ensure the asset is downloaded and get its local file URI
+    await modelAsset.downloadAsync();
+    const localUri = modelAsset.localUri;
+
+    if (!localUri) {
+      throw new Error("Failed to get local URI for model asset");
+    }
+
+    console.log(TAG, `📦 Model asset ready at: ${localUri}`);
+
+    // 3. Load the model from the file URI (enables memory mapping, no heap overload)
+    model = await loadTensorflowModel(
+      { url: localUri },
+      [],   // CPU only, works on every device
+    );
+
+    modelReady = true;
+    loadError = null;
+    console.log(TAG, "✅ TFLite model loaded successfully!");
+    return true;
+  } catch (e: any) {
+    loadError = `Model load failed: ${e?.message}`;
+    console.error(TAG, "❌ Model loading failed", e);
+    return false;
+  }
+}
+
+export const isModelReady = () => modelReady;
+export const getModelError = () => loadError;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Image preprocessing — returns flat Float32Array in NHWC order (HWC)
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function imageToTensor(uri: string): Promise<Float32Array> {
+  console.log(TAG, "🖼️ Processing image:", uri.substring(0, 50));
+
+  const ImageManipulator = await import("expo-image-manipulator");
+  const UPNG = (await import("upng-js")).default;
+
+  const result = await ImageManipulator.manipulateAsync(
+    uri,
+    [{ resize: { width: IMG_SIZE, height: IMG_SIZE } }],
+    { format: ImageManipulator.SaveFormat.PNG, base64: true }
+  );
+
+  if (!result.base64) throw new Error("No base64 data");
+
+  const binary = atob(result.base64);
+  const pngBuffer = new ArrayBuffer(binary.length);
+  const pngBytes = new Uint8Array(pngBuffer);
+  for (let i = 0; i < binary.length; i++) pngBytes[i] = binary.charCodeAt(i);
+
+  const decoded = UPNG.decode(pngBuffer);
+  const rgba = new Uint8Array(UPNG.toRGBA8(decoded)[0]);
+
+  const tensor = new Float32Array(IMG_SIZE * IMG_SIZE * 3);
+  let idx = 0;
+  for (let y = 0; y < IMG_SIZE; y++) {
+    for (let x = 0; x < IMG_SIZE; x++) {
+      const pixelIdx = (y * IMG_SIZE + x) * 4;
+      // Normalize using ImageNet stats
+      tensor[idx++] = (rgba[pixelIdx] / 255 - MEAN[0]) / STD[0];
+      tensor[idx++] = (rgba[pixelIdx + 1] / 255 - MEAN[1]) / STD[1];
+      tensor[idx++] = (rgba[pixelIdx + 2] / 255 - MEAN[2]) / STD[2];
+    }
+  }
+  console.log(TAG, `✅ Image converted, tensor length: ${tensor.length}`);
+  return tensor;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Inference API
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type InferenceResult = {
+  label: "same_person" | "twins" | "different";
+  confidence: number;
+  distance: number;
+};
+
+export async function compareImages(
+  uriA: string,
+  uriB: string
+): Promise<InferenceResult> {
+  if (!model || !modelReady) {
+    throw new Error("Model not loaded. Call loadModel() first.");
+  }
+
+  console.log(TAG, "🔍 Starting comparison...");
+  const [dataA, dataB] = await Promise.all([imageToTensor(uriA), imageToTensor(uriB)]);
+
+  const inputA = dataA.buffer;
+  const inputB = dataB.buffer;
+
+  console.log(TAG, "📤 Running inference...");
+  let outputs;
+  try {
+    outputs = await model.run([inputA, inputB]);
+  } catch (err) {
+    console.error(TAG, "Inference failed:", err);
+    throw new Error("TFLite inference error");
+  }
+
+  if (!outputs || outputs.length < 2) {
+    throw new Error(`Expected 2 outputs, got ${outputs?.length}`);
+  }
+
+  const rawEmbA = new Float32Array(outputs[0]);
+  const rawEmbB = new Float32Array(outputs[1]);
+
+  if (rawEmbA.length === 0 || rawEmbB.length === 0) {
+    throw new Error("Empty embedding output – check model input shape");
+  }
+
+  // Check for NaN/Infinity in raw embeddings
+  const isValid = (arr: Float32Array) => arr.every(v => isFinite(v) && !isNaN(v));
+  if (!isValid(rawEmbA) || !isValid(rawEmbB)) {
+    console.error(TAG, "❌ Embeddings contain NaN or Infinity – returning default");
+    return { label: "different", confidence: 50, distance: 2.0 };
+  }
+
+  // L2 normalize (safe)
+  const l2 = (arr: Float32Array) => {
+    let sum = 0;
+    for (let i = 0; i < arr.length; i++) sum += arr[i] * arr[i];
+    const norm = Math.sqrt(sum);
+    if (norm < 1e-8) return new Float32Array(arr.length); // zero vector
+    const out = new Float32Array(arr.length);
+    for (let i = 0; i < arr.length; i++) out[i] = arr[i] / norm;
+    return out;
+  };
+
+  const embA = l2(rawEmbA);
+  const embB = l2(rawEmbB);
+
+  console.log(TAG, `📊 Embedding length: ${embA.length}`);
+
+  let sumSq = 0;
+  for (let i = 0; i < embA.length; i++) {
+    const d = embA[i] - embB[i];
+    sumSq += d * d;
+  }
+  let distance = Math.sqrt(sumSq);
+  if (isNaN(distance) || !isFinite(distance)) {
+    console.error(TAG, "❌ Distance NaN/Infinity – forcing 2.0");
+    distance = 2.0;
+  }
+  console.log(TAG, `📏 Distance: ${distance.toFixed(4)}`);
+
+  // Classification using thresholds (already loaded)
+  let label: InferenceResult["label"];
+  let confidence: number;
+
+  if (distance < TH_SAME) {
+    label = "same_person";
+    confidence = 95 - (distance / TH_SAME) * 20;
+  } else if (distance < TH_TWIN) {
+    label = "twins";
+    confidence = 82 - ((distance - TH_SAME) / (TH_TWIN - TH_SAME)) * 22;
+  } else {
+    label = "different";
+    confidence = 90 - (Math.min(distance - TH_TWIN, 0.8) / 0.8) * 30;
+  }
+  confidence = Math.min(99, Math.max(50, confidence));
+  console.log(TAG, `🎯 Result: ${label}, confidence: ${confidence.toFixed(1)}%`);
+  return { label, confidence, distance };
+}

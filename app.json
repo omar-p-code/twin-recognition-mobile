@@ -1,0 +1,63 @@
+{
+	"expo": {
+		"name": "Twin Recognition",
+		"slug": "twin-recognition",
+		"version": "1.0.0",
+		"orientation": "portrait",
+		"icon": "./assets/images/icon.png",
+		"scheme": "twin-recognition",
+		"userInterfaceStyle": "dark",
+		"newArchEnabled": true,
+		"assetBundlePatterns": ["assets/**/*", "assets/model/*.tflite"],
+		"splash": {
+			"image": "./assets/images/icon.png",
+			"resizeMode": "contain",
+			"backgroundColor": "#0d1117"
+		},
+		"ios": {
+			"supportsTablet": false
+		},
+		"android": {
+			"permissions": ["android.permission.RECORD_AUDIO"],
+			"package": "com.omarpcode.twinrecognition"
+		},
+		"web": {
+			"favicon": "./assets/images/icon.png"
+		},
+		"plugins": [
+			[
+				"expo-router",
+				{
+					"origin": "https://replit.com/"
+				}
+			],
+			"expo-font",
+			"expo-web-browser",
+			"expo-image-picker",
+			"expo-asset",
+			[
+				"expo-build-properties",
+				{
+					"android": {
+						"minSdkVersion": 24,
+						"compileSdkVersion": 35,
+						"targetSdkVersion": 35,
+						"buildToolsVersion": "35.0.0"
+					}
+				}
+			]
+		],
+		"experiments": {
+			"typedRoutes": true,
+			"reactCompiler": true
+		},
+		"extra": {
+			"router": {
+				"origin": "https://replit.com/"
+			},
+			"eas": {
+				"projectId": "a8f9930b-1167-46da-a697-372530c7e782"
+			}
+		}
+	}
+}
